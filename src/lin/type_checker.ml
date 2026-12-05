@@ -83,7 +83,7 @@ let rec identify ~loc want got =
         Hashtbl.replace subst n t
     | LInt, LInt | LBool, LBool  -> ()
     | LBang a, LBang b -> identify ~loc a b
-    | a, LBang b -> identify ~loc a b
+    (* | a, LBang b -> identify ~loc a b *)
     | LArr a, LArr b -> identify ~loc a b
     | LLolli (a1, b1), LLolli (a2, b2)
     | LAnd (a1, b1), LAnd (a2, b2)
@@ -175,11 +175,19 @@ and infer (ctx : context) ({Zoo.data = e'; loc}) : ltype * context =
 
     | Inl e ->
         let ty, ctx1 = infer ctx e in
-        LPlus (ty, fresh ()), ctx1
+        if consumes_linear ctx ctx1 
+            then
+                LPlus (ty, fresh ()), ctx1
+            else
+                LBang (LPlus (ty, fresh ())), ctx1
     | Inr e ->
         let ty, ctx1 = infer ctx e in
-        LPlus (fresh (), ty), ctx1
-    | Match (scrut, x, e1, y, e2) ->
+        if consumes_linear ctx ctx1
+            then 
+                LPlus (fresh (), ty), ctx1
+            else 
+                LBang (LPlus (fresh (), ty)), ctx1
+        | Match (scrut, x, e1, y, e2) ->
         let sty, ctx1 = infer ctx scrut in
         (match substitute sty with
         | LPlus (ty1, ty2) ->
@@ -283,7 +291,10 @@ and infer (ctx : context) ({Zoo.data = e'; loc}) : ltype * context =
     | Pair (e1, e2) ->
         let ty1, ctx1 = infer ctx e1 in
         let ty2, ctx2 = infer ctx1 e2 in
-        LAnd (ty1, ty2), ctx2
+        if is_linear ty1 || is_linear ty2
+        then LAnd (ty1, ty2), ctx2
+        else LBang (LAnd (ty1, ty2)), ctx2
+        
     | Split (pair, x, y, body) ->
         let pair_ty, ctx1 = infer ctx pair in
         (match substitute pair_ty with
@@ -298,7 +309,10 @@ and infer (ctx : context) ({Zoo.data = e'; loc}) : ltype * context =
         let ty1, ctx1 = infer ctx e1 in
         let ty2, ctx2 = infer ctx e2 in
         require_same_context ~loc ctx1 ctx2;
-        LWith (ty1, ty2), ctx1
+        if consumes_linear ctx ctx2
+        then LWith (ty1, ty2), ctx1
+        else LBang (LWith (ty1, ty2)), ctx1
+        
     | Fst e ->
         let ty, ctx' = infer ctx e in
         (match substitute ty with

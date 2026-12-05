@@ -31,15 +31,15 @@ arr
 modify
 lookup
 
-# make ca create only arrays with nonlinear values, init can create any array
+# make can create only arrays with nonlinear values, init can create any array
 
-let arr_of_arr = init 4 (fun i : !Int -> make 3 i) 
+let arr_of_arr = init ^4 (fun i : !Int -> make ^3 i) 
 arr_of_arr
 
 
-let lookup_matrix = fun i : !Int -> fun j : !Int -> \
+let lookup_matrix = fun i : Int -> fun j : Int -> \
      fun matrix : ((!Int) Array) Array -> \
-        get i (lookup j) matrix
+        get i ^(lookup j) matrix
 
 let matrix =  [ \
     [1, 2, 3, 4], \
@@ -48,7 +48,7 @@ let matrix =  [ \
     [1, 2, 3, 4] \
 ]
 
-lookup_matrix 0 3 matrix
+lookup_matrix ^0 ^3 matrix
 
 # Empty array has any array type
 let empty_arr = []
@@ -63,7 +63,7 @@ l
 
 
 # Local definitions
-let a = split (1, 2) to (a, b) in \
+let a = split ^(1, 2) to (a, b) in \
     let plus1and2 = a + b in \
     plus1and2 + 3
 a
@@ -73,7 +73,7 @@ a
 # Pair type.
 
 let int_and_arr = (100, [1, 2, 3])
-split int_and_arr to (v, a) in modify 2 (fun x : !Int -> v) a
+split int_and_arr to (v, a) in modify ^2 ^(fun x : !Int -> v) a
 
 
 # Sum type
