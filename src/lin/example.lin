@@ -33,7 +33,7 @@ lookup
 
 # make can create only arrays with nonlinear values, init can create any array
 
-let arr_of_arr = init ^4 (fun i : !Int -> make ^3 i) 
+let arr_of_arr = init ^4 (make ^3) 
 arr_of_arr
 
 
@@ -80,7 +80,7 @@ split int_and_arr to (v, a) in modify ^2 ^(fun x : !Int -> v) a
 # If not annotated the unknown type is assumed to be linear
 
 let s = inl 3
-case s of inl x -> 1 | inr y -> y
+case ^s of inl x -> 1 | inr y -> y
 
 let s = (inl 3 : !Int + !Int)
 case s of inl x -> 1 | inr y -> 2
@@ -90,7 +90,7 @@ case s of inl x -> 1 | inr y -> 2
 
 let a = [1, 2, 3, 4]
 
-let with_structure = a & (lookup 0 a)
+let with_structure = a & (lookup ^0 a)
 
 snd with_structure
 
@@ -103,9 +103,11 @@ f 3
 # Recursive functions.
 # A function of type !(A -o B) can be recursive.
 
+
+# AAAAAAAA TODO
 let rec f from !Int to Int = \
     fun x : !Int -> \
-        if x = 10 then ^x \
+        if ^(x = 10) then ^x \
         else f (x + 1)
 
 f 1

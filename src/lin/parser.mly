@@ -18,7 +18,7 @@
 %token FUN ARROW
 %token IF THEN ELSE
 %token FST SND
-%token MAKE INIT LENGTH LOOKUP MODIFY GET
+%token MAKE INIT LENGTH LOOKUP MODIFY GET UPDATE
 %token KILL GIVE
 %token TYPE_INT TYPE_BOOL TYPE_ARR LOLLI AMP
 %token EOF
@@ -115,6 +115,7 @@ plain_atom_expr:
   | LOOKUP                          { Lookup  }
   | GET                             { Get  }
   | MODIFY                          { Modify  }
+  | UPDATE                          { Update  }
 
 ltype:
   | t1 = plus_type LOLLI t2 = ltype

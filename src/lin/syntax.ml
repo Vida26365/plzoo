@@ -56,6 +56,7 @@ and expr' =
   | Length (** length of array [length e]*)
   | Lookup (** lookup in array [e1[e2]]*)
   | Modify (** modify array [modify : !(Int -o (A -o A) -o A Array -o A Array)] *)
+  | Update
   | Get (** [get : !(Int -o (A -o B ⊗ A) -o A Array -o B ⊗ A Array)] *) 
 
   | Kill of name * expr

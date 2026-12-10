@@ -153,11 +153,11 @@ let rec check (ctx : context) ({Zoo.data = e'; loc} as e) ty : context =
         let ety, ctx1 = infer ctx e in
         identify ~loc ty ety;
         ctx1
-
+(* 
 and checkish ctx ({Zoo.data = _; loc} as e) ty =
     let ety, ctx' = infer ctx e in
     identify ~loc (unwrap ty) (unwrap ety);
-    substitute ety, ctx'
+    substitute ety, ctx' *)
 
 (** Tryes to infer type of an expression *)
 and infer (ctx : context) ({Zoo.data = e'; loc}) : ltype * context =
@@ -182,7 +182,7 @@ and infer (ctx : context) ({Zoo.data = e'; loc}) : ltype * context =
                 LBang (LPlus (ty, fresh ())), ctx1
     | Inr e ->
         let ty, ctx1 = infer ctx e in
-        if consumes_linear ctx ctx1
+        if is_linear ty
             then 
                 LPlus (fresh (), ty), ctx1
             else 
@@ -207,7 +207,7 @@ and infer (ctx : context) ({Zoo.data = e'; loc}) : ltype * context =
         let ctx1 = define ctx x ty in
         let bty, ctx2 = infer ctx1 body in
         let ctx2 = remove_bound ~loc ctx ctx2 x in
-        if consumes_linear ctx ctx2
+        if (is_linear bty && not (is_linear ty))  ||  consumes_linear ctx ctx2
         then LLolli (ty, bty), ctx2
         else LBang (LLolli (ty, bty)), ctx2
     | Apply (f, a) ->
@@ -253,19 +253,22 @@ and infer (ctx : context) ({Zoo.data = e'; loc}) : ltype * context =
     | Modify ->
         let a = fresh () in
         LBang (LLolli (LInt, LBang (LLolli (LLolli (a, a), LBang (LLolli (LArr a, LArr a)))))), ctx
+    | Update -> 
+        let a = fresh () in
+        LBang(LLolli (LInt, LBang(LLolli (LBang a, LBang(LLolli ( LArr (LBang a), LArr (LBang a))))))), ctx
     | Get ->
         let a = fresh () in
         let b = fresh () in
         LBang (LLolli (LInt, LBang(LLolli (LLolli (a, LAnd (b, a)), LBang (LLolli (LArr a, LAnd (b, LArr a))))))), ctx
 
     | Times (e1, e2) | Plus (e1, e2) | Divide (e1, e2) | Minus (e1, e2) | Mod (e1, e2) ->
-        let ty1, ctx1 = checkish ctx e1 LInt in
-        let ty2, ctx2 = checkish ctx1 e2 ty1 in
-        merge_types ~loc ty1 ty2, ctx2
+        let ctx1 = check ctx e1 LInt in
+        let ctx2 = check ctx1 e2 LInt in
+        LInt, ctx2
 
     | Less (e1, e2) ->
-        let _, ctx1 = checkish ctx e1 LInt in
-        let _, ctx2 = checkish ctx1 e2 LInt in
+        let  ctx1 = check ctx e1 LInt in
+        let  ctx2 = check ctx1 e2 LInt in
         LBang LBool, ctx2
     | Equal (e1, e2) ->
         let ty, ctx1 = infer ctx e1 in
@@ -309,7 +312,7 @@ and infer (ctx : context) ({Zoo.data = e'; loc}) : ltype * context =
         let ty1, ctx1 = infer ctx e1 in
         let ty2, ctx2 = infer ctx e2 in
         require_same_context ~loc ctx1 ctx2;
-        if consumes_linear ctx ctx2
+        if is_linear ty1 || is_linear ty2
         then LWith (ty1, ty2), ctx1
         else LBang (LWith (ty1, ty2)), ctx1
         

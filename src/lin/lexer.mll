@@ -49,6 +49,7 @@ rule token = parse
   | "length"        { LENGTH }
   | "lookup"        { LOOKUP }
   | "modify"        { MODIFY }
+  | "update"        { UPDATE }
   | "get"           { GET }
 
 

@@ -147,6 +147,19 @@ let rec interp env {Zoo.data = e; loc} : value =
                 Array.set a i v2;
                 VArr a
             | _ -> assert false)))
+  | Update ->
+      VBuiltin ( fun i ->
+        VBuiltin ( fun v ->
+          VBuiltin( fun arr -> 
+            match i, arr with
+            | VInt k, VArr a -> Array.set a k v; VArr a
+            | _ -> assert false
+            )
+          (* match i with
+          | VInt k -> VArr (Array.make k v)
+          | _ -> assert false *)
+        )
+      )
   | Get ->
       VBuiltin (fun i ->
         VBuiltin (fun f ->
