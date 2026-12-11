@@ -191,6 +191,7 @@ let rec interp env {Zoo.data = e; loc} : value =
 
   | Annot (expr, _) -> interp env expr
   | Demote e -> interp env e
+  | Promote e -> interp env e
 
   | Pair (e1, e2) -> VPair (interp env e1, interp env e2)
   | Split (pair, x, y, body) -> (

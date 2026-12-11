@@ -3,6 +3,8 @@ open Syntax
 let typing_error ~loc = Zoo.error ~kind:"Type error" ~loc
 let linear_error ~loc = Zoo.error ~kind:"Linear error" ~loc
 
+let bengable_error ~loc = linear_error ~loc "trying to bang unbangable expression"
+
 
 module Context = Map.Make (struct
   type t = name
@@ -24,7 +26,7 @@ let string_of_ltype t =
         match t with
         | LInt -> 6, "Int"
         | LBool -> 6, "Bool"
-        | B k -> 6, "A" ^ string_of_int k
+        | A k -> 6, "A" ^ string_of_int k
         | LBang t -> 6, "!" ^ aux 6 t
         | LArr t -> 5, aux 5 t ^ " Array"
         | LAnd (a, b) -> 4, aux 5 a ^ " * " ^ aux 4 b
@@ -37,21 +39,14 @@ let string_of_ltype t =
     aux 0 t
 
 
-(** Builtin functions (lookup, modify, ...) can accept any type of array.
-Solution: Each time a builtin function is used a new type is created, 
-that gets later substituted to the intended type
-*)
 
-(** Global counter for fresh type variables. *)
 let counter = ref 0
-let fresh () = incr counter; B !counter
-
-(** Hash table holds what type unknown type is *)
+let fresh () = incr counter; A !counter
 let subst : (int, ltype) Hashtbl.t = Hashtbl.create 16
 
-(** Apply the substitution of types all the way down. *)
+
 let rec substitute = function
-  | B n as t ->
+  | A n as t ->
       (match Hashtbl.find_opt subst n with
        | Some t' -> substitute t'
        | None -> t)
@@ -63,32 +58,31 @@ let rec substitute = function
   | LWith (a, b) -> LWith (substitute a, substitute b)
   | LPlus (a, b) -> LPlus (substitute a, substitute b)
 
+
 let rec occurs n t =
   match substitute t with
-  | B m -> n = m
+  | A m -> n = m
   | LArr t | LBang t -> occurs n t
   | LLolli (a, b) | LAnd (a, b) | LWith (a, b) | LPlus (a, b) -> occurs n a || occurs n b
   | LInt | LBool  -> false
 
-(** Tries to identify if the type that we have is the type that we want.
-    A !t may be used where t is expected. *)
-let rec identify ~loc want got =
+
+let rec identify ~loc want got = 
     match substitute want, substitute got with
-    | B n, B m when n = m -> ()
-    | B n, t | t, B n ->
-        if occurs n t then (* this never happens*)
+    | A n, A m when n = m -> ()
+    | A n, t | t, A n -> 
+        if occurs n t then
             typing_error ~loc "cannot construct infinite type %s = %s"
-                (string_of_ltype (B n)) (string_of_ltype t);
+                (string_of_ltype (A n)) (string_of_ltype t);
         (* Got idea what the unkown type should be? Add it to hashtable. *)
         Hashtbl.replace subst n t
     | LInt, LInt | LBool, LBool  -> ()
-    | LBang a, LBang b -> identify ~loc a b
-    (* | a, LBang b -> identify ~loc a b *)
     | LArr a, LArr b -> identify ~loc a b
-    | LLolli (a1, b1), LLolli (a2, b2)
     | LAnd (a1, b1), LAnd (a2, b2)
     | LWith (a1, b1), LWith (a2, b2)
     | LPlus (a1, b1), LPlus (a2, b2) -> identify ~loc a1 a2; identify ~loc b1 b2
+    | LBang a, LBang b -> identify ~loc a b
+    | LLolli (a1, b1), LLolli (a2, b2) -> identify ~loc a1 a2; identify ~loc b1 b2
     | w, g ->
         typing_error ~loc "expected type %s but got %s"
         (string_of_ltype (substitute w)) (string_of_ltype (substitute g))
@@ -105,7 +99,6 @@ let unwrap ty =
     | ty -> ty
 
 
-(** Removes bounded variable. If linear variable isnt used (for example in a function or a match) raise error *)
 let remove_bound ~loc before after x = (
   (match Context.find_opt x after with
    | Some ty when is_linear ty -> linear_error ~loc "linear variable %s is never used" x
@@ -119,26 +112,13 @@ let remove_bound ~loc before after x = (
 let consumes_linear before after =
     Context.exists (fun x ty -> is_linear ty && not (Context.mem x after)) before
 
+
 let require_same_context ~loc ctx1 ctx2 =
     if not (Context.equal (fun t1 t2 -> substitute t1 = substitute t2) ctx1 ctx2) then
     linear_error ~loc
         "the two branches must use at the end have the same context"
 
-let require_sameish_type ~loc ty1 ty2 =
-    match ty1, ty2 with
-    | LBang ta, LBang tb 
-    | LBang ta, tb 
-    | ta, LBang tb 
-    | ta, tb -> 
-    if ta <> tb then
-        typing_error ~loc "expected %s and %s to be the same or diferrented by !" (string_of_ltype ty1) (string_of_ltype ty2)
 
-
-let merge_types ~loc ty1 ty2 =
-    require_sameish_type ~loc ty1 ty2;
-    match ty1, ty2 with
-    | _, LBang _  -> ty1
-    | _, _ -> ty2
 
 
 
@@ -153,41 +133,62 @@ let rec check (ctx : context) ({Zoo.data = e'; loc} as e) ty : context =
         let ety, ctx1 = infer ctx e in
         identify ~loc ty ety;
         ctx1
-(* 
-and checkish ctx ({Zoo.data = _; loc} as e) ty =
-    let ety, ctx' = infer ctx e in
-    identify ~loc (unwrap ty) (unwrap ety);
-    substitute ety, ctx' *)
 
-(** Tryes to infer type of an expression *)
 and infer (ctx : context) ({Zoo.data = e'; loc}) : ltype * context =
     match e' with
     | Var x ->
         (match Context.find_opt x ctx with
-        | Some ty when is_linear ty -> substitute ty, Context.remove x ctx
-        | Some ty -> substitute ty, ctx
+        | Some ty when is_linear ty -> ty, Context.remove x ctx
+        | Some ty -> ty, ctx
         | None -> typing_error ~loc "unbound variable %s" x)
-    | Int _ -> LBang LInt, ctx
-    | Bool _ -> LBang LBool, ctx
-    | Annot (e1, ty) ->
-        let ctx = check ctx e1 ty in
+
+    | Promote e -> bengni ~loc ctx e
+    | Demote e ->
+        let ty, ctx1 = infer ctx e in
+        (match substitute ty with
+        | LBang ty' -> ty', ctx1
+        | ty -> typing_error ~loc "expected !-type but got %s" (string_of_ltype ty))
+    | Kill (x, e) -> 
+        let ctx1 = remove ctx x in
+        infer ctx1 e
+
+    | Int _ -> LInt, ctx
+    | Bool _ -> LBool, ctx
+
+    | Times (e1, e2) | Plus (e1, e2) | Divide (e1, e2) | Minus (e1, e2) | Mod (e1, e2) ->
+        let ctx1 = check ctx e1 LInt in
+        let ctx2 = check ctx1 e2 LInt in
+        LInt, ctx2
+        | Less (e1, e2) ->
+        let  ctx1 = check ctx e1 LInt in
+        let  ctx2 = check ctx1 e2 LInt in
+        LBool, ctx2
+    | Equal (e1, e2) ->
+        let ty, ctx1 = infer ctx e1 in
+        let ctx2 = check ctx1 e2 ty in
+        (match unwrap ty with
+        | LInt | LBool | LAnd _ | LPlus _ | LArr _ -> ()
+        | _ -> typing_error ~loc "cannot compare %s" (string_of_ltype (substitute ty)));
+        LBool, ctx2
+
+    | If (cond, e1, e2) ->
+        let ctx' = check ctx cond LBool in
+        let ty1, ctx1 = infer ctx' e1 in
+        let ctx2 = check ctx' e2 ty1 in
+        require_same_context ~loc ctx1 ctx2;
+        ty1, ctx1
+
+    | Annot (e, ty) -> 
+        let ctx = check ctx e ty in
         ty, ctx
 
-    | Inl e ->
+    | Inl e -> 
         let ty, ctx1 = infer ctx e in
-        if consumes_linear ctx ctx1 
-            then
-                LPlus (ty, fresh ()), ctx1
-            else
-                LBang (LPlus (ty, fresh ())), ctx1
-    | Inr e ->
+        LPlus (ty, fresh ()), ctx1
+    | Inr e -> 
         let ty, ctx1 = infer ctx e in
-        if is_linear ty
-            then 
-                LPlus (fresh (), ty), ctx1
-            else 
-                LBang (LPlus (fresh (), ty)), ctx1
-        | Match (scrut, x, e1, y, e2) ->
+        LPlus (fresh (), ty), ctx1
+    | Match (scrut, x, e1, y, e2) ->
         let sty, ctx1 = infer ctx scrut in
         (match substitute sty with
         | LPlus (ty1, ty2) ->
@@ -200,39 +201,64 @@ and infer (ctx : context) ({Zoo.data = e'; loc}) : ltype * context =
             let ctx_right3 = remove_bound ~loc ctx1 ctx_right2 y in
             
             require_same_context ~loc ctx_left3 ctx_right3;
-            substitute ty_left, ctx_left3
+            ty_left, ctx_left3
         | ty -> typing_error ~loc "this expression has type %s but match expects a Sum type" (string_of_ltype ty))
-
     | Fun (x, ty, body) ->
-        let ctx1 = define ctx x ty in
+        let ctx1 = define ctx x ty in 
         let bty, ctx2 = infer ctx1 body in
         let ctx2 = remove_bound ~loc ctx ctx2 x in
-        if (is_linear bty && not (is_linear ty))  ||  consumes_linear ctx ctx2
-        then LLolli (ty, bty), ctx2
-        else LBang (LLolli (ty, bty)), ctx2
-    | Apply (f, a) ->
+        LLolli (ty, bty), ctx2
+    | Apply (f, a) -> 
         let fty, ctx1 = infer ctx f in
         (match substitute fty with
-        | LLolli (ty1, ty2) | LBang (LLolli (ty1, ty2)) ->
-            let aty, ctx2 = infer ctx1 a in
-            identify ~loc ty1 aty;
-            substitute ty2, ctx2
+        | LLolli (ty1, ty2) -> 
+            let ctx2 = check ctx1 a ty1 in 
+            ty2, ctx2
         | ty -> typing_error ~loc "this expression has type %s but is applied as if it were a function" (string_of_ltype ty))
+
     | Let (x, e1, e2) ->
         let ty1, ctx1 = infer ctx e1 in
         let ctx2 = define ctx1 x ty1 in
         let ty2, ctx3 = infer ctx2 e2 in
         let ctx4 = remove_bound ~loc ctx1 ctx3 x in
-        ty2, ctx4
+        ty2, ctx4 
 
-
+    | Pair (e1, e2) ->
+        let ty1, ctx1 = infer ctx e1 in
+        let ty2, ctx2 = infer ctx1 e2 in
+        LAnd (ty1, ty2), ctx2
+    | Split (pair, x, y, body) ->
+        let pty, ctx1 = infer ctx pair in
+        (match substitute pty with
+        | LAnd (ty1, ty2) -> 
+            let ctx2 = define (define ctx1 x ty1) y ty2 in
+            let ty, ctx3 = infer ctx2 body in
+            let ctx4 = remove_bound ~loc ctx1 (remove_bound ~loc ctx1 ctx3 x) y in
+            ty, ctx4
+        | ty -> typing_error ~loc "expected pair type but got %s" (string_of_ltype ty))
+    | Bundle (e1, e2) ->
+        let ty1, ctx1 = infer ctx e1 in
+        let ty2, ctx2 = infer ctx e2 in
+        require_same_context ~loc ctx1 ctx2;
+        LWith (ty1, ty2), ctx2
+    | Fst e ->
+        let ty, ctx' = infer ctx e in
+        (match substitute ty with
+        | LWith (ta, _) -> ta, ctx'
+        | ty -> typing_error ~loc "this expression has type %s but fst expects a with-pair" (string_of_ltype ty))
+    | Snd e ->
+        let ty, ctx' = infer ctx e in
+        (match substitute ty with
+        | LWith (_, tb) -> tb, ctx'
+        | ty -> typing_error ~loc "this expression has type %s but snd expects a with-pair" (string_of_ltype ty))
+        
     | Array lst ->
         (match lst with
         | [] -> LArr (fresh ()), ctx
         | e :: es ->
             let ty, ctx1 = infer ctx e in
             let rec aux ctx = function
-                | [] -> LArr (substitute ty), ctx
+                | [] -> LArr ty, ctx
                 | e :: es ->
                     let ctx2 = check ctx e ty in
                     aux ctx2 es
@@ -261,75 +287,46 @@ and infer (ctx : context) ({Zoo.data = e'; loc}) : ltype * context =
         let b = fresh () in
         LBang (LLolli (LInt, LBang(LLolli (LLolli (a, LAnd (b, a)), LBang (LLolli (LArr a, LAnd (b, LArr a))))))), ctx
 
-    | Times (e1, e2) | Plus (e1, e2) | Divide (e1, e2) | Minus (e1, e2) | Mod (e1, e2) ->
-        let ctx1 = check ctx e1 LInt in
-        let ctx2 = check ctx1 e2 LInt in
-        LInt, ctx2
 
-    | Less (e1, e2) ->
-        let  ctx1 = check ctx e1 LInt in
-        let  ctx2 = check ctx1 e2 LInt in
-        LBang LBool, ctx2
-    | Equal (e1, e2) ->
-        let ty, ctx1 = infer ctx e1 in
-        let ctx2 = check ctx1 e2 ty in
-        (match unwrap ty with
-        | LInt | LBool | LAnd _ | LPlus _ | LArr _ -> ()
-        | _ -> typing_error ~loc "cannot compare %s" (string_of_ltype (substitute ty)));
-        LBang LBool, ctx2
 
-    | If (cond, e1, e2) ->
-        let ctx' = check ctx cond LBool in
-        let ty1, ctx1 = infer ctx' e1 in
-        let ctx2 = check ctx' e2 ty1 in
-        require_same_context ~loc ctx1 ctx2;
-        substitute ty1, ctx1
 
-    | Demote e ->
-        let ty, ctx1 = infer ctx e in
-        (match substitute ty with
-        | LBang ty' -> ty', ctx1
-        | ty -> typing_error ~loc "expected !-type but got %s" (string_of_ltype ty))
 
-    | Pair (e1, e2) ->
-        let ty1, ctx1 = infer ctx e1 in
-        let ty2, ctx2 = infer ctx1 e2 in
-        if is_linear ty1 || is_linear ty2
-        then LAnd (ty1, ty2), ctx2
-        else LBang (LAnd (ty1, ty2)), ctx2
-        
-    | Split (pair, x, y, body) ->
-        let pair_ty, ctx1 = infer ctx pair in
-        (match substitute pair_ty with
-        | LAnd (ty1, ty2) ->
-            let ctx' = define (define ctx1 x ty1) y ty2 in
-            let ty, ctx2 = infer ctx' body in
-            let ctx3 = remove_bound ~loc ctx1 (remove_bound ~loc ctx1 ctx2 x) y in
-            ty, ctx3
-        | ty -> typing_error ~loc "expected pair type but got %s" (string_of_ltype ty))
 
-    | Bundle (e1, e2) ->
-        let ty1, ctx1 = infer ctx e1 in
-        let ty2, ctx2 = infer ctx e2 in
-        require_same_context ~loc ctx1 ctx2;
-        if is_linear ty1 || is_linear ty2
-        then LWith (ty1, ty2), ctx1
-        else LBang (LWith (ty1, ty2)), ctx1
-        
-    | Fst e ->
-        let ty, ctx' = infer ctx e in
-        (match substitute ty with
-        | LWith (ta, _) -> ta, ctx'
-        | ty -> typing_error ~loc "this expression has type %s but fst expects a with-pair" (string_of_ltype ty))
-    | Snd e ->
-        let ty, ctx' = infer ctx e in
-        (match substitute ty with
-        | LWith (_, tb) -> tb, ctx'
-        | ty -> typing_error ~loc "this expression has type %s but snd expects a with-pair" (string_of_ltype ty))
 
-    | Kill (x, e) -> 
-        let ctx1 = remove ctx x in
-        infer ctx1 e
+
+and bengni ~loc ctx e =
+    let ty, ctx1 = infer ctx e in
+    let ty = substitute ty in
+    let ty = match ty with
+        | LBang e -> LBang e
+        | LInt -> LBang LInt
+        | LBool -> LBang LBool
+        | LArr _-> bengable_error ~loc
+        | LLolli (a, b) -> if consumes_linear ctx ctx1 
+            then bengable_error ~loc
+            else LBang (LLolli (a, b))
+        | LAnd (a, b) -> (
+            match a, b with
+            | LBang _, LBang _ -> LBang (LAnd (a, b))
+            | _ -> bengable_error ~loc 
+        )
+        | LWith (a, b) -> (
+            match a, b with
+            | LBang _, LBang _ -> LBang (LWith (a, b))
+            | _ -> bengable_error ~loc 
+        )
+        | LPlus (a, b) -> (
+            match a, b with
+            | LBang _, LBang _ -> LBang (LPlus (a, b))
+            | _ -> bengable_error ~loc 
+        )
+        | A _ -> linear_error ~loc "cannot bang unknown type. Try ussing type annotations (t : A)"
+    in
+    ty, ctx1
+
+
+
+
 
 let check_rec ctx f a b e =
     let ty = LBang (LLolli (a, b)) in

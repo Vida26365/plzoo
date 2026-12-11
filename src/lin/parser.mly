@@ -109,6 +109,7 @@ plain_atom_expr:
   | FALSE       { Bool false }
   | LBRACKET es = separated_list(COMMA, expr) RBRACKET { Array es }
   | CARET e = atom_expr { Demote e }
+  | BANG e = atom_expr { Promote e }
   | MAKE                            { Make  }
   | INIT                            { Init  }
   | LENGTH                          { Length  }

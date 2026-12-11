@@ -13,7 +13,7 @@ type ltype =
   | LWith of ltype * ltype (** with (additive conjunction) [s & t] *)
   | LPlus of ltype * ltype (** plus (additive disjunction) [s ⊕ t] *)
   | LBang of ltype (** bang type [!t] *)
-  | B of int
+  | A of int
 
 type expr = expr' Zoo.located
 and expr' =
@@ -32,6 +32,7 @@ and expr' =
   | If of expr * expr * expr (** conditional [if e1 then e2 else e3] *)
   
   | Demote of expr
+  | Promote of expr
 
   | Pair of expr * expr   (** pair e1⊗e2  [(e1, e2)]*)
   | Split of expr * name * name * expr  (** Applies e1 and e2 to f, where e = (e_1, e2). [split e to e1 e2 in f(e1, e2)]*)
