@@ -42,9 +42,9 @@ fun x : !Int -> a
 # functions of type !(A -o B) can be recursive
 # let rec automaticaly puts ! in front of the function
 let rec f from !Int to Int = \
-    fun x : !Int -> \
+    !(fun x : !Int -> \
         if x = !10 then ^x \
-        else ^f !(^x + 1)
+        else ^f !(^x + 1))
 
 ^f !1
 

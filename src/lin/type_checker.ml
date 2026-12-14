@@ -328,11 +328,10 @@ and bengni ~loc ctx e =
 
 
 
-let check_rec ~loc ctx f a b e =
+let check_rec ctx f a b e =
     let ty = LBang (LLolli (a, b)) in
     let ctx1 = define ctx f ty in
-    let ety, ctx2 = bengni ~loc ctx1 e in 
-    identify ~loc ty ety;
+    let ctx2 = check ctx1 e ty in
     ty, ctx2
 
 

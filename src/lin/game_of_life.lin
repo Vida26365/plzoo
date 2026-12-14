@@ -101,24 +101,24 @@ let rec modify_row \
     -o !Int Array \
     -o !Int Array Array \
     -o !Int Array * !Int Array Array = \
-        fun i : !Int -> fun j : !Int -> fun row : !Int Array -> fun b : !Int Array Array -> \
+        !(fun i : !Int -> fun j : !Int -> fun row : !Int Array -> fun b : !Int Array Array -> \
             split length row to (l, row) in \
             if ^j < l then  \
                 split ^new_gen_cel i j b to (c, b) in \
                 ^modify_row i !(^j + 1) \
                     (modify ^j (fun x : !Int -> c) row) \
                     b \
-            else (row, b) \
+            else (row, b)) \
 
 # Takes in two arrays and copies first one onto the second. Index is a helper
 let rec override from !Int Array to !Int Array -o !Int -o (!Int Array) * (!Int Array) = \
-    fun a : !Int Array -> fun empty : !Int Array ->  fun i : !Int -> \
+    !(fun a : !Int Array -> fun empty : !Int Array ->  fun i : !Int -> \
         split length a to (l, a) in \
         if ^i < l then \
             split lookup ^i a to (val, a) in \
             let empty = modify ^i (fun x : !Int -> val) empty in\
             ^override a empty !(^i+1) \
-        else (empty, a)
+        else (empty, a))
 
 
 let copy_row = !(fun row : !Int Array -> \
@@ -128,7 +128,7 @@ let copy_row = !(fun row : !Int Array -> \
 
 # takes two boards and copies one onto the other
 let rec modify_board from !Int to !Int Array Array -o !Int Array Array -o (!Int Array Array) * (!Int Array Array) = \
-    fun i : !Int -> fun eb :  !Int Array Array -> fun b : !Int Array Array -> \
+    !(fun i : !Int -> fun eb :  !Int Array Array -> fun b : !Int Array Array -> \
         split length b to (l, b) in \
         if ^i < l then \
             let emptyandb = get ^i (fun empty : !Int Array -> ^copy_row empty ) eb in \
@@ -138,7 +138,7 @@ let rec modify_board from !Int to !Int Array Array -o !Int Array Array -o (!Int 
             let eb = modify ^i (fun empty : !Int Array -> kill empty give row) eb in \
             ^modify_board !(^i + 1) eb b \
         else \
-            (eb, b) \
+            (eb, b)) \
 
 
 let empty_board = !(fun l : !Int -> fun w : !Int -> \
@@ -155,10 +155,10 @@ let new_board = !(fun b : !Int Array Array -> \
 
 
 let rec nth_step from !Int to !Int Array Array -o !Int Array Array = \
-    fun n : !Int -> fun b : !Int Array Array -> \
+    !(fun n : !Int -> fun b : !Int Array Array -> \
         if ^n = 0 then b \
         else \
-            ^nth_step !(^n-1) (^new_board b)
+            ^nth_step !(^n-1) (^new_board b))
 
 ^nth_step !5 board
 

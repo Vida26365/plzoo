@@ -252,5 +252,5 @@ and apply_value fv v =
     
 let make_rec ~loc f = function
   | VBang (VFun (env, x, body)) -> VBang (VRecFun (env, f, x, body))
-  | v -> runtime_error ~loc "let rec expects a function but got %s" (str_of_value v)
+  | v -> runtime_error ~loc "let rec expects a !(A -o B) but got %s" (str_of_value v)
 
