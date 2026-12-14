@@ -1,0 +1,165 @@
+# Game of life
+
+let board = [ \
+    [!1, !0, !0, !0, !0, !0, !0],\
+    [!0, !0, !0, !0, !0, !0, !0],\
+    [!0, !0, !0, !1, !1, !0, !0],\
+    [!0, !0, !1, !1, !0, !0, !0],\
+    [!0, !0, !0, !0, !1, !0, !0],\
+    [!0, !0, !0, !0, !0, !0, !0],\
+    [!0, !0, !0, !0, !0, !0, !0]\
+]
+
+let lookup_matrix = !(fun i : Int -> fun j : Int -> fun b : !Int Array Array -> \
+    get i (lookup j) b)
+
+
+let length_row = !(fun m : !Int Array Array -> \
+    get 0 (length) m)
+
+# sums numbers in (i, j - 1), (i, j) (i, j + 1)
+let cnt3row = !(fun i : !Int -> fun j : !Int -> fun b : !Int Array Array -> \
+    if ^j = 0 then \
+        split ^lookup_matrix ^i ^j b to (p1, b) in \
+        split ^lookup_matrix ^i (^j + 1) b to (p2, b) in \
+        (^p1 + ^p2, b) \
+    else split ^length_row b to (l, b) in \
+    if ^j = l - 1 then \
+        split ^lookup_matrix ^i ^j b to (p1, b) in \
+        split ^lookup_matrix ^i (^j - 1) b to (p2, b) in \
+        (^p1 + ^p2, b) \
+    else \
+        split ^lookup_matrix ^i (^j - 1) b to (p0, b) in \
+        split ^lookup_matrix ^i ^j b to (p1, b) in \
+        split ^lookup_matrix ^i (^j + 1) b to (p2, b) in \
+        (^p0 + ^p1 + ^p2, b) )
+
+# Counts number of ones in 3x3 field centerd on (i, j)
+let cnt9 = !(fun i : !Int -> fun j : !Int -> fun b : !Int Array Array -> \
+    if ^i = 0 then \
+        split ^cnt3row i j b to (p1, b) in \
+        split ^cnt3row !(^i + 1) j b to (p2, b) in \
+        (p1 + p2, b) \
+    else split length b to (l, b) in \
+    if ^i = l - 1 then \
+        split ^cnt3row i j b to (p1, b) in \
+        split ^cnt3row !(^i - 1) j b to (p2, b) in \
+        (p1 + p2, b) \
+    else \
+        split ^cnt3row !(^i - 1) j b to (p0, b) in \
+        split ^cnt3row i j b to (p1, b) in \
+        split ^cnt3row !(^i + 1) j b to (p2, b) in \
+        (p0 + p1 + p2, b)) \
+
+
+# Counts number of neighbors
+let cnt = !(fun i : !Int -> fun j : !Int -> fun b : !Int Array Array -> \
+    split ^cnt9 i j b to (p, b) in \
+    split ^lookup_matrix ^i ^j b to (c, b) in \
+    (p - ^c, b))
+
+
+# true = undepopulation
+let check_underpopulation = !(fun i : !Int -> fun j : !Int -> fun b : ((!Int) Array) Array -> \
+    split ^cnt i j b to (p, b) in \
+    if p < 2 then \
+        (true, b) \
+    else \
+        (false, b) )
+
+# true = overpopulation
+let check_overpopulation = !(fun i : !Int -> fun j : !Int -> fun b : !Int Array Array -> \
+    split ^cnt i j b to (p, b) in \
+    if 3 < p then \
+        (true, b) \
+    else \
+        (false, b) )
+
+# true = reproduction
+let reproduction = !(fun i : !Int -> fun j : !Int -> fun b : !Int Array Array -> \
+    split ^cnt i j b to (p, b) in \
+    if p = 3 then (true, b) \ 
+    else (false, b))
+
+# Returns whatthe cell will be in the next generation
+let new_gen_cel = !(fun i : !Int -> fun j : !Int -> fun b : !Int Array Array -> \
+    split ^lookup_matrix ^i ^j b to (c, b) in \
+    if c = !1 then \
+        split ^check_overpopulation i j b to (tf, b) in \
+        if tf then (!0, b) \
+        else split ^check_underpopulation i j b to (tf, b) in \
+        if tf then (!0, b) else (!1, b) \
+    else \
+        split ^reproduction i j b to (tf, b) in \
+        if tf then (!1, b) else (!0, b)) 
+
+
+# Returns what the row will be in the next generation
+let rec modify_row \
+    from !Int \
+    to !Int \
+    -o !Int Array \
+    -o !Int Array Array \
+    -o !Int Array * !Int Array Array = \
+        fun i : !Int -> fun j : !Int -> fun row : !Int Array -> fun b : !Int Array Array -> \
+            split length row to (l, row) in \
+            if ^j < l then  \
+                split ^new_gen_cel i j b to (c, b) in \
+                ^modify_row i !(^j + 1) \
+                    (modify ^j (fun x : !Int -> c) row) \
+                    b \
+            else (row, b) \
+
+# Takes in two arrays and copies first one onto the second. Index is a helper
+let rec override from !Int Array to !Int Array -o !Int -o (!Int Array) * (!Int Array) = \
+    fun a : !Int Array -> fun empty : !Int Array ->  fun i : !Int -> \
+        split length a to (l, a) in \
+        if ^i < l then \
+            split lookup ^i a to (val, a) in \
+            let empty = modify ^i (fun x : !Int -> val) empty in\
+            ^override a empty !(^i+1) \
+        else (empty, a)
+
+
+let copy_row = !(fun row : !Int Array -> \
+    split length row to (l, row) in \
+    let empty = make l !0 in \
+    ^override row empty !0)
+
+# takes two boards and copies one onto the other
+let rec modify_board from !Int to !Int Array Array -o !Int Array Array -o (!Int Array Array) * (!Int Array Array) = \
+    fun i : !Int -> fun eb :  !Int Array Array -> fun b : !Int Array Array -> \
+        split length b to (l, b) in \
+        if ^i < l then \
+            let emptyandb = get ^i (fun empty : !Int Array -> ^copy_row empty ) eb in \
+            split emptyandb to (empty, eb) in \
+            let rowandb = ^modify_row i !0 empty b in \
+            split rowandb to (row, b) in \
+            let eb = modify ^i (fun empty : !Int Array -> kill empty give row) eb in \
+            ^modify_board !(^i + 1) eb b \
+        else \
+            (eb, b) \
+
+
+let empty_board = !(fun l : !Int -> fun w : !Int -> \
+    init ^l !(fun x : !Int -> make ^w !0))
+
+
+let new_board = !(fun b : !Int Array Array -> \
+    split length b to (l, b) in \
+    let l = !l in \
+    split ^length_row b to (w, b) in \
+    let w = !w in \
+    split ^modify_board !0 (^empty_board l w) b to (nb, b) in \
+    kill b give nb)
+
+
+let rec nth_step from !Int to !Int Array Array -o !Int Array Array = \
+    fun n : !Int -> fun b : !Int Array Array -> \
+        if ^n = 0 then b \
+        else \
+            ^nth_step !(^n-1) (^new_board b)
+
+^nth_step !5 board
+
+

@@ -1,0 +1,102 @@
+# Linear types
+
+# For commenting use #.
+# Each line is its own expressions. For breaking up expression into multiple lines use \.
+
+# Linear types have to used exactly once, non-linear types can be used any number of times.
+
+
+# Basic operations on integeres
+let result = (1 + 2 / 3 - 4 * 5) % 6
+result
+
+
+# Linear and non-linear expressions
+# ! promotes the expression into non-linear if possible, ^ demotes expressions 
+5
+!5
+
+let a = !6
+let b = ^a
+^a + b
+
+
+# Conditionals:
+# The two branches must use exactly the same context
+let a = [1, 2, 3]
+if a = [1, 2, 3] then 1 else 0
+
+# Local definition:
+let x = 2 in 1 + x
+
+# Functions: 
+let incr = fun x : Int -> x + 1
+incr 0
+
+# Function can become non-linear if it does not consume linear variables
+!(fun x : !Int -> [1, 2, 3])
+let a = [1, 2, 3]
+fun x : !Int -> a
+
+
+# functions of type !(A -o B) can be recursive
+# let rec automaticaly puts ! in front of the function
+let rec f from !Int to Int = \
+    fun x : !Int -> \
+        if x = !10 then ^x \
+        else ^f !(^x + 1)
+
+^f !1
+
+
+# Pairs:
+let pair = (!1, [1, 2, 3])
+split pair to (x, y) in y
+
+
+# Altrenative pairs:
+# two branches must use exactly the same context
+let a = [!1, !2, !3]
+let alt_pair = a & lookup 0 a
+alt_pair
+
+
+# Sum types:
+let a = inl 5
+case a of inl x -> x | inr y -> y
+
+
+# Arrays:
+# There are 7 builtin function to work with arrays.
+
+# make can create only arrays of type !A Array
+make 3 !0
+
+# To create any array use function init
+init 4 !(fun i : !Int -> ^i)
+
+# length takes an array, so it has to give it back. 
+# That is why it return a pair. 
+length [1, 2, 3]
+
+# Lookup can look up vlaues in arrays of type !A Array.
+lookup 0 [!1, !2, !3]
+
+# alternative for lookup is get, that offers a replacment for an element it lookus up
+get 0 (fun x : Int -> (x, 100)) [1, 2, 3]
+
+# update can update only arrays of type !A Array
+update 0 !200 [!1, !2, !3]
+
+# modify can update any array by using old element to create a new onc
+modify 0 (fun x : Int -> x * 300) [1, 2, 3]
+
+
+# kill a give b discards an expression a and gives b
+split length [1, 2, 3] to (l, a) in kill a give l
+
+
+
+# If linear variables isnt used you get an error
+let a = 1
+

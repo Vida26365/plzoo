@@ -50,9 +50,9 @@ module Line = Zoo.Main(struct
     | Syntax.DefRec (f, a, b, ({Zoo.loc; _} as e)) ->
     (* add !(A -o B) in context and check if the function is of type !(A -o B) *)
         check_redefinition ~loc ctx f ;
-        let ty, ctx1 = Type_checker.check_rec ctx f a b e in
+        let ty, ctx1 = Type_checker.check_rec ~loc ctx f a b e in
         let ty = Type_checker.substitute ty in
-        let value = Interpret.interp env e in
+        let value = Interpret.VBang (Interpret.interp env e) in
         let v = Interpret.make_rec ~loc f value in
         Zoo.print_info "%s : %s@." f (Type_checker.string_of_ltype ty) ;
         (Type_checker.define ctx1 f ty, Interpret.define f v env)

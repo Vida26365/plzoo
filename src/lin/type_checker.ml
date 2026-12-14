@@ -266,26 +266,26 @@ and infer (ctx : context) ({Zoo.data = e'; loc}) : ltype * context =
             aux ctx1 es)
     | Make ->
         let a = fresh () in
-        LBang (LLolli (LInt, LBang (LLolli (LBang a, LArr (LBang a))))), ctx
+         (LLolli (LInt,  (LLolli (LBang a, LArr (LBang a))))), ctx
     | Init ->
         let a = fresh() in
-        LBang (LLolli (LInt, LBang (LLolli (LBang (LLolli (LBang LInt, a)), LArr a)))), ctx
+         (LLolli (LInt,  (LLolli (LBang (LLolli (LBang LInt, a)), LArr a)))), ctx
     | Length ->
         let a = fresh () in
-        LBang (LLolli (LArr a, LAnd (LBang LInt, LArr a))), ctx
+         (LLolli (LArr a, LAnd (LInt, LArr a))), ctx
     | Lookup ->
         let a = fresh () in
-        LBang (LLolli (LInt, LBang (LLolli (LArr (LBang a), LAnd (LBang a, LArr (LBang a)))))), ctx
+         (LLolli (LInt,  (LLolli (LArr (LBang a), LAnd (LBang a, LArr (LBang a)))))), ctx
     | Modify ->
         let a = fresh () in
-        LBang (LLolli (LInt, LBang (LLolli (LLolli (a, a), LBang (LLolli (LArr a, LArr a)))))), ctx
+         (LLolli (LInt,  (LLolli (LLolli (a, a),  (LLolli (LArr a, LArr a)))))), ctx
     | Update -> 
         let a = fresh () in
-        LBang(LLolli (LInt, LBang(LLolli (LBang a, LBang(LLolli ( LArr (LBang a), LArr (LBang a))))))), ctx
+        (LLolli (LInt, (LLolli (LBang a, (LLolli ( LArr (LBang a), LArr (LBang a))))))), ctx
     | Get ->
         let a = fresh () in
         let b = fresh () in
-        LBang (LLolli (LInt, LBang(LLolli (LLolli (a, LAnd (b, a)), LBang (LLolli (LArr a, LAnd (b, LArr a))))))), ctx
+         (LLolli (LInt, (LLolli (LLolli (a, LAnd (b, a)),  (LLolli (LArr a, LAnd (b, LArr a))))))), ctx
 
 
 
@@ -328,11 +328,12 @@ and bengni ~loc ctx e =
 
 
 
-let check_rec ctx f a b e =
+let check_rec ~loc ctx f a b e =
     let ty = LBang (LLolli (a, b)) in
     let ctx1 = define ctx f ty in
-    let ctx = check ctx1 e ty in
-    ty, ctx
+    let ety, ctx2 = bengni ~loc ctx1 e in 
+    identify ~loc ty ety;
+    ty, ctx2
 
 
     (** Raise an error if any linear variable is still in the context, i.e. was never used. *)

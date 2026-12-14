@@ -23,6 +23,7 @@ type value =
   | VFun of environment * name * expr (* VFun (closure, x, f(x))*)
   | VRecFun of environment * name * name * expr (** recursive function: closure, function name, x, f(x) *)
   | VBuiltin of (value -> value) (** Builtin functions do not need a closre, because they do not rely on the environment. *)
+  | VBang of value
 
 and environment = value Environment.t
 
@@ -54,12 +55,14 @@ let rec str_of_value = function
     in
     string_of_value_array arr
   )
+  | VBang x -> "!" ^ str_of_value x
 
 (** check if values compared are equal *)
 let rec equal_value ~loc v1 v2 =
   match v1, v2 with
   | VInt x, VInt y -> x = y
   | VBool x, VBool y -> x = y
+  | VBang x, VBang y -> equal_value ~loc x y
   | VPair (a1, b1), VPair (a2, b2) -> equal_value ~loc a1 a2 && equal_value ~loc b1 b2
   | VInl x, VInl y -> equal_value ~loc x y
   | VInr x, VInr y -> equal_value ~loc x y
@@ -68,13 +71,21 @@ let rec equal_value ~loc v1 v2 =
   | VWith _, _ -> runtime_error ~loc "Cannot compare &-pair"
   | _ -> assert false  
 
+
+let bang_builtin f = VBang (VBuiltin f)
+
+let unbang = function
+  | VBang v -> v
+  | _ -> assert false
+
+
 (** interpreter *)
 let rec interp env {Zoo.data = e; loc} : value = 
   match e with
   | Var name -> (match Environment.find_opt name env with
       | None -> assert false
       | Some x -> x
-      )
+      ) 
   | Int value -> VInt value
   | Bool value -> VBool value
 
@@ -114,11 +125,12 @@ let rec interp env {Zoo.data = e; loc} : value =
         )
       )
   | Init ->
-      VBuiltin (fun n ->
-        VBuiltin ( fun f ->
-          match n with
-          | VInt k -> VArr (Array.init k (fun i -> apply_value f (VInt i)) )
-          | _ -> assert false))
+    VBuiltin (fun n ->
+      VBuiltin (fun f ->
+        match n, f with
+        | VInt k, VBang g ->
+            VArr (Array.init k (fun i -> apply_value g (VBang (VInt i))))
+        | _ -> assert false))
   | Length ->
       VBuiltin (fun a ->
         match a with
@@ -190,8 +202,14 @@ let rec interp env {Zoo.data = e; loc} : value =
   )
 
   | Annot (expr, _) -> interp env expr
-  | Demote e -> interp env e
-  | Promote e -> interp env e
+  | Demote e -> (
+    match interp env e with
+    | VBang v -> v
+    | _ ->  assert false
+  )
+  | Promote e -> (match interp env e with
+    | VBang _ as v -> v
+    | v -> VBang v)
 
   | Pair (e1, e2) -> VPair (interp env e1, interp env e2)
   | Split (pair, x, y, body) -> (
@@ -228,11 +246,11 @@ let rec interp env {Zoo.data = e; loc} : value =
 and apply_value fv v =
   match fv with
   | VFun (env1, x, body) -> interp (define x v env1) body
-  | VRecFun (env1, f, x, body) -> interp (define x v (define f fv env1)) body
+  | VRecFun (env1, f, x, body) -> interp (define x v (define f (VBang fv) env1)) body
   | VBuiltin g -> g v
   | _ -> assert false
     
 let make_rec ~loc f = function
-  | VFun (env, x, body) -> VRecFun (env, f, x, body)
-  | _ -> runtime_error ~loc "let rec expects a function"
+  | VBang (VFun (env, x, body)) -> VBang (VRecFun (env, f, x, body))
+  | v -> runtime_error ~loc "let rec expects a function but got %s" (str_of_value v)
 
